@@ -114,6 +114,10 @@ jobs:
           nl -ba "$FILE" | sed -n '70,95p'
           echo "===== LINES 245-275 ====="
           nl -ba "$FILE" | sed -n '245,275p'
+          echo "===== SEND REFERENCES ====="
+          grep -n -C 8 -E 'send|fun send|rememberScrollState' "$FILE" || true
+          echo "===== LINES 90-240 ====="
+          nl -ba "$FILE" | sed -n '90,240p'
 
       # 9. Build Android APK
       - name: Build Android APK
