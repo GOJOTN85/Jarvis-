@@ -109,11 +109,11 @@ jobs:
           if "import androidx.compose.foundation.rememberScrollState" not in s:
               s = s.replace(
                   "import androidx.compose.foundation.horizontalScroll",
-                  "import androidx.compose.foundation.horizontalScroll\\nimport androidx.compose.foundation.rememberScrollState",
+                  "import androidx.compose.foundation.horizontalScroll\nimport androidx.compose.foundation.rememberScrollState",
                   1
               )
           start = s.find("    fun send(text: String) {")
-          marker = "\\n\\n    if (showSettings)"
+          marker = "\n\n    if (showSettings)"
           end = s.find(marker, start)
           if start < 0 or end < 0:
               raise SystemExit("Could not safely locate send() function for relocation")
@@ -123,7 +123,7 @@ jobs:
           if scope_line not in s:
               raise SystemExit("Could not locate coroutine scope declaration")
           if "    fun send(text: String) {" not in s:
-              s = s.replace(scope_line, scope_line + "\\n\\n" + send_block, 1)
+              s = s.replace(scope_line, scope_line + "\n\n" + send_block, 1)
           p.write_text(s)
           print("Added rememberScrollState import and moved send() before its callbacks.")
           PY
