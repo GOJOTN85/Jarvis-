@@ -20,10 +20,11 @@ jobs:
           java-version: '17'
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
 
       - name: Install SDK
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -34,19 +35,31 @@ jobs:
         run: |
           mkdir source
           ZIP=$(find . -maxdepth 1 -name '*.zip' | head -n 1)
+
           if [ -z "$ZIP" ]; then
-            echo "JARVIS ZIP not found"
+            echo "ERROR: JARVIS ZIP not found"
             exit 1
           fi
+
           unzip -q "$ZIP" -d source
+
+      - name: Check Android project
+        run: |
+          if [ ! -f source/app/build.gradle ] && \
+             [ ! -f source/app/build.gradle.kts ]; then
+            echo "ERROR: Android app Gradle file not found"
+            find source -maxdepth 4 -type f
+            exit 1
+          fi
 
       - name: Build Android APK
         run: |
           cd source
-          gradle :app:assembleDebug
+          gradle :app:assembleDebug --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: JARVIS-APK
           path: source/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
