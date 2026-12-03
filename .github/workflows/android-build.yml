@@ -148,6 +148,12 @@ jobs:
           nl -ba "$FILE" | sed -n '245,275p'
           echo "===== SEND REFERENCES ====="
           grep -n -C 8 -E 'send|fun send|rememberScrollState' "$FILE" || true
+          echo "===== AI AND VOICE IMPLEMENTATION ====="
+          find source/app/src/main/java -type f \\( -path '*/ai/*.kt' -o -path '*/voice/*.kt' \\) -print -exec sed -n '1,260p' {} \\;
+          echo "===== MANIFEST PERMISSIONS ====="
+          sed -n '1,180p' source/app/src/main/AndroidManifest.xml
+          echo "===== SETTINGS UI REFERENCES ====="
+          grep -n -C 6 -E 'backend|https|API key|cloud|Settings' "$FILE" | head -180
           echo "===== LINES 90-240 ====="
           nl -ba "$FILE" | sed -n '90,240p'
 
