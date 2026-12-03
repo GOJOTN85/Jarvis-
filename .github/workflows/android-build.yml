@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   build:
@@ -95,7 +96,26 @@ jobs:
 
           echo "Android project found: $PROJECT_DIR"
 
-      # 8. Build Android APK
+      # 8. Print exact Kotlin source around compiler errors for diagnosis
+      - name: Diagnose Kotlin compilation errors
+        shell: bash
+        run: |
+          set -e
+          FILE=$(find source -type f -name 'JarvisApp.kt' | head -n 1)
+          if [ -z "$FILE" ]; then
+            echo "ERROR: JarvisApp.kt not found"
+            find source -type f | head -100
+            exit 1
+          fi
+          echo "SOURCE_FILE=$FILE"
+          echo "===== IMPORTS ====="
+          sed -n '1,55p' "$FILE"
+          echo "===== LINES 70-95 ====="
+          nl -ba "$FILE" | sed -n '70,95p'
+          echo "===== LINES 245-275 ====="
+          nl -ba "$FILE" | sed -n '245,275p'
+
+      # 9. Build Android APK
       - name: Build Android APK
         shell: bash
         run: |
@@ -110,7 +130,7 @@ jobs:
             gradle :app:assembleDebug --no-daemon
           fi
 
-      # 9. Verify APK
+      # 10. Verify APK
       - name: Verify APK
         run: |
           APK="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
@@ -123,7 +143,7 @@ jobs:
           echo "APK successfully generated!"
           ls -lh "$APK"
 
-      # 10. Upload APK
+      # 11. Upload APK
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
