@@ -96,7 +96,39 @@ jobs:
 
           echo "Android project found: $PROJECT_DIR"
 
-      # 8. Print exact Kotlin source around compiler errors for diagnosis
+      # 8. Apply verified Kotlin source fixes before compiling
+      - name: Fix JARVIS Kotlin compile errors
+        shell: bash
+        run: |
+          set -e
+          FILE=$(find source -type f -name 'JarvisApp.kt' | head -n 1)
+          python3 - "$FILE" <<'PY'
+          import pathlib, sys
+          p = pathlib.Path(sys.argv[1])
+          s = p.read_text()
+          if "import androidx.compose.foundation.rememberScrollState" not in s:
+              s = s.replace(
+                  "import androidx.compose.foundation.horizontalScroll",
+                  "import androidx.compose.foundation.horizontalScroll\\nimport androidx.compose.foundation.rememberScrollState",
+                  1
+              )
+          start = s.find("    fun send(text: String) {")
+          marker = "\\n\\n    if (showSettings)"
+          end = s.find(marker, start)
+          if start < 0 or end < 0:
+              raise SystemExit("Could not safely locate send() function for relocation")
+          send_block = s[start:end]
+          s = s[:start] + s[end+2:]
+          scope_line = "    val scope = rememberCoroutineScope()"
+          if scope_line not in s:
+              raise SystemExit("Could not locate coroutine scope declaration")
+          if "    fun send(text: String) {" not in s:
+              s = s.replace(scope_line, scope_line + "\\n\\n" + send_block, 1)
+          p.write_text(s)
+          print("Added rememberScrollState import and moved send() before its callbacks.")
+          PY
+
+      # 9. Print exact Kotlin source around compiler errors for diagnosis
       - name: Diagnose Kotlin compilation errors
         shell: bash
         run: |
@@ -119,7 +151,7 @@ jobs:
           echo "===== LINES 90-240 ====="
           nl -ba "$FILE" | sed -n '90,240p'
 
-      # 9. Build Android APK
+      # 10. Build Android APK
       - name: Build Android APK
         shell: bash
         run: |
@@ -134,7 +166,7 @@ jobs:
             gradle :app:assembleDebug --no-daemon
           fi
 
-      # 10. Verify APK
+      # 11. Verify APK
       - name: Verify APK
         run: |
           APK="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
@@ -147,7 +179,7 @@ jobs:
           echo "APK successfully generated!"
           ls -lh "$APK"
 
-      # 11. Upload APK
+      # 12. Upload APK
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
