@@ -149,7 +149,51 @@ jobs:
           echo "===== SEND REFERENCES ====="
           grep -n -C 8 -E 'send|fun send|rememberScrollState' "$FILE" || true
           echo "===== AI AND VOICE IMPLEMENTATION ====="
-          find source/app/src/main/java -type f \\( -path '*/ai/*.kt' -o -path '*/voice/*.kt' \\) -print -exec sed -n '1,260p' {} \\;
+          find source/app/src/main/java -type f | grep -E '/(ai|voice)/[^/]+\\.kt
+          echo "===== MANIFEST PERMISSIONS ====="
+          sed -n '1,180p' source/app/src/main/AndroidManifest.xml
+          echo "===== SETTINGS UI REFERENCES ====="
+          grep -n -C 6 -E 'backend|https|API key|cloud|Settings' "$FILE" | head -180
+          echo "===== LINES 90-240 ====="
+          nl -ba "$FILE" | sed -n '90,240p'
+
+      # 10. Build Android APK
+      - name: Build Android APK
+        shell: bash
+        run: |
+          set -e
+
+          cd "$PROJECT_DIR"
+
+          if [ -f gradlew ]; then
+            chmod +x gradlew
+            ./gradlew :app:assembleDebug --no-daemon
+          else
+            gradle :app:assembleDebug --no-daemon
+          fi
+
+      # 11. Verify APK
+      - name: Verify APK
+        run: |
+          APK="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
+
+          if [ ! -f "$APK" ]; then
+            echo "ERROR: APK was not generated!"
+            exit 1
+          fi
+
+          echo "APK successfully generated!"
+          ls -lh "$APK"
+
+      # 12. Upload APK
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-APK
+          path: source/**/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+ | while IFS= read -r f; do echo "===== $f ====="; sed -n '1,260p' "$f"; done
           echo "===== MANIFEST PERMISSIONS ====="
           sed -n '1,180p' source/app/src/main/AndroidManifest.xml
           echo "===== SETTINGS UI REFERENCES ====="
