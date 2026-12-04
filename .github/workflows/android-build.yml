@@ -100,6 +100,21 @@ jobs:
             echo "JarvisApp.kt not found; leaving source unchanged."
           fi
 
+      - name: Export expanded source for development
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$PROJECT_DIR"
+          zip -qr "$GITHUB_WORKSPACE/jarvis-expanded-source.zip" . -x '*/.gradle/*' '*/build/*'
+
+      - name: Upload expanded source
+        uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-Expanded-Source
+          path: jarvis-expanded-source.zip
+          if-no-files-found: error
+          retention-days: 3
+
       - name: Build debug APK
         shell: bash
         run: |
