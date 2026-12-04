@@ -1,142 +1,43 @@
-name: Build JARVIS APK
+name: Build GOJO APK
 
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [gojo, main]
 
 permissions:
   contents: read
-  actions: read
 
 concurrency:
-  group: jarvis-android-build-${{ github.ref }}
+  group: gojo-android-build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Java 17
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
-
-      - name: Install Android SDK packages
-        run: |
-          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - uses: android-actions/setup-android@v4
+      - name: Install Android SDK
+        run: sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.11.1'
-
-      - name: Extract source archive
-        shell: bash
-        run: |
-          set -euo pipefail
-          ZIP="$(find . -maxdepth 1 -type f -iname '*.zip' ! -iname '*log*' ! -iname '*artifact*' | head -n 1)"
-          test -n "$ZIP" || { echo "JARVIS source ZIP not found"; exit 1; }
-          mkdir -p source
-          unzip -q "$ZIP" -d source
-          APP_GRADLE="$(find source -type f \( -path '*/app/build.gradle' -o -path '*/app/build.gradle.kts' \) | head -n 1)"
-          test -n "$APP_GRADLE" || { echo "app Gradle file not found"; find source -maxdepth 5 -type f; exit 1; }
-          PROJECT_DIR="$(dirname "$(dirname "$APP_GRADLE")")"
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Project: $PROJECT_DIR"
-
-      - name: Print source diagnostics
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo "===== Android manifest ====="
-          sed -n '1,220p' "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
-          echo "===== App Gradle ====="
-          sed -n '1,240p' "$PROJECT_DIR/app/build.gradle.kts"
-          echo "===== Main activity ====="
-          find "$PROJECT_DIR/app/src/main/java" -name 'MainActivity.kt' -print -exec sed -n '1,180p' {} \;
-          echo "===== AI client ====="
-          find "$PROJECT_DIR/app/src/main/java" -name 'JarvisAiClient.kt' -print -exec sed -n '1,260p' {} \;
-          echo "===== UI entry ====="
-          find "$PROJECT_DIR/app/src/main/java" -name 'JarvisApp.kt' -print -exec sed -n '1,180p' {} \;
-
-      - name: Apply known Kotlin source fixes
-        shell: bash
-        run: |
-          set -euo pipefail
-          FILE="$(find "$PROJECT_DIR/app/src/main/java" -name 'JarvisApp.kt' | head -n 1)"
-          if [ -n "$FILE" ]; then
-            python3 - "$FILE" <<'PY'
-          import pathlib, sys
-          p = pathlib.Path(sys.argv[1])
-          s = p.read_text()
-          if "import androidx.compose.foundation.rememberScrollState" not in s:
-              s = s.replace(
-                  "import androidx.compose.foundation.horizontalScroll",
-                  "import androidx.compose.foundation.horizontalScroll\nimport androidx.compose.foundation.rememberScrollState",
-                  1
-              )
-          start = s.find("    fun send(text: String) {")
-          marker = "\n\n    if (showSettings)"
-          end = s.find(marker, start)
-          if start >= 0 and end >= 0:
-              block = s[start:end]
-              s = s[:start] + s[end+2:]
-              scope = "    val scope = rememberCoroutineScope()"
-              if scope in s and "    fun send(text: String) {" not in s:
-                  s = s.replace(scope, scope + "\n\n" + block, 1)
-          p.write_text(s)
-          print("Applied safe JarvisApp.kt compatibility fixes.")
-          PY
-          else
-            echo "JarvisApp.kt not found; leaving source unchanged."
-          fi
-
-      - name: Export expanded source for development
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd "$PROJECT_DIR"
-          zip -qr "$GITHUB_WORKSPACE/jarvis-expanded-source.zip" . -x '*/.gradle/*' '*/build/*'
-
-      - name: Upload expanded source
-        uses: actions/upload-artifact@v4
-        with:
-          name: JARVIS-Expanded-Source
-          path: jarvis-expanded-source.zip
-          if-no-files-found: error
-          retention-days: 3
-
+          gradle-version: '8.9'
+      - name: Run unit tests
+        run: gradle testDebugUnitTest --no-daemon
       - name: Build debug APK
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd "$PROJECT_DIR"
-          if [ -f gradlew ]; then
-            chmod +x gradlew
-            ./gradlew :app:assembleDebug --no-daemon
-          else
-            gradle :app:assembleDebug --no-daemon
-          fi
-
+        run: gradle assembleDebug --no-daemon
       - name: Verify APK
-        run: |
-          APK="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
-          test -s "$APK" || { echo "APK was not generated"; exit 1; }
-          ls -lh "$APK"
-
-      - name: Upload APK
+        run: test -s app/build/outputs/apk/debug/app-debug.apk
+      - name: Upload GOJO APK
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-APK
-          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
+          name: GOJO-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
