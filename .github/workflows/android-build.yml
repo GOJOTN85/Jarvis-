@@ -68,6 +68,38 @@ jobs:
           echo "===== UI entry ====="
           find "$PROJECT_DIR/app/src/main/java" -name 'JarvisApp.kt' -print -exec sed -n '1,180p' {} \;
 
+      - name: Apply known Kotlin source fixes
+        shell: bash
+        run: |
+          set -euo pipefail
+          FILE="$(find "$PROJECT_DIR/app/src/main/java" -name 'JarvisApp.kt' | head -n 1)"
+          if [ -n "$FILE" ]; then
+            python3 - "$FILE" <<'PY'
+          import pathlib, sys
+          p = pathlib.Path(sys.argv[1])
+          s = p.read_text()
+          if "import androidx.compose.foundation.rememberScrollState" not in s:
+              s = s.replace(
+                  "import androidx.compose.foundation.horizontalScroll",
+                  "import androidx.compose.foundation.horizontalScroll\nimport androidx.compose.foundation.rememberScrollState",
+                  1
+              )
+          start = s.find("    fun send(text: String) {")
+          marker = "\n\n    if (showSettings)"
+          end = s.find(marker, start)
+          if start >= 0 and end >= 0:
+              block = s[start:end]
+              s = s[:start] + s[end+2:]
+              scope = "    val scope = rememberCoroutineScope()"
+              if scope in s and "    fun send(text: String) {" not in s:
+                  s = s.replace(scope, scope + "\n\n" + block, 1)
+          p.write_text(s)
+          print("Applied safe JarvisApp.kt compatibility fixes.")
+          PY
+          else
+            echo "JarvisApp.kt not found; leaving source unchanged."
+          fi
+
       - name: Build debug APK
         shell: bash
         run: |
