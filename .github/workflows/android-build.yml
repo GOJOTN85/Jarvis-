@@ -3,168 +3,76 @@ name: Build JARVIS APK
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [main]
 
 permissions:
   contents: read
   actions: read
 
+concurrency:
+  group: jarvis-android-build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
-
+    timeout-minutes: 30
     steps:
-      # 1. Checkout repository
       - name: Checkout
         uses: actions/checkout@v4
 
-      # 2. Setup Java 17
-      - name: Setup Java
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      # 3. Setup Android SDK
-      - name: Setup Android SDK
+      - name: Set up Android SDK
         uses: android-actions/setup-android@v4
 
-      # 4. Install Android SDK packages
-      - name: Install SDK
+      - name: Install Android SDK packages
         run: |
-          sdkmanager --install \
-            "platform-tools" \
-            "platforms;android-35" \
-            "build-tools;35.0.0"
+          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
-      # 5. Setup Gradle
-      - name: Setup Gradle
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
 
-      # 6. Find and extract JARVIS source
-      - name: Extract JARVIS source
+      - name: Extract source archive
         shell: bash
         run: |
-          set -e
-
+          set -euo pipefail
+          ZIP="$(find . -maxdepth 1 -type f -iname '*.zip' ! -iname '*log*' ! -iname '*artifact*' | head -n 1)"
+          test -n "$ZIP" || { echo "JARVIS source ZIP not found"; exit 1; }
           mkdir -p source
-
-          ZIP=$(find . -maxdepth 1 -type f \
-            -iname '*.zip' \
-            ! -iname '*log*' \
-            ! -iname '*artifact*' \
-            | head -n 1)
-
-          if [ -z "$ZIP" ]; then
-            echo "ERROR: JARVIS source ZIP not found!"
-            exit 1
-          fi
-
-          echo "Extracting: $ZIP"
-
           unzip -q "$ZIP" -d source
-
-      # 7. Automatically locate Android project
-      - name: Check Android project
-        shell: bash
-        run: |
-          set -e
-
-          APP_GRADLE=$(find source -type f \
-            \( -path '*/app/build.gradle' \
-            -o -path '*/app/build.gradle.kts' \) \
-            | head -n 1)
-
-          if [ -z "$APP_GRADLE" ]; then
-            echo "ERROR: app/build.gradle not found!"
-            find source -maxdepth 5 -type f
-            exit 1
-          fi
-
-          PROJECT_DIR=$(dirname "$(dirname "$APP_GRADLE")")
-
-          if [ ! -f "$PROJECT_DIR/settings.gradle" ] && \
-             [ ! -f "$PROJECT_DIR/settings.gradle.kts" ]; then
-            echo "ERROR: Gradle settings file not found!"
-            exit 1
-          fi
-
+          APP_GRADLE="$(find source -type f \( -path '*/app/build.gradle' -o -path '*/app/build.gradle.kts' \) | head -n 1)"
+          test -n "$APP_GRADLE" || { echo "app Gradle file not found"; find source -maxdepth 5 -type f; exit 1; }
+          PROJECT_DIR="$(dirname "$(dirname "$APP_GRADLE")")"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Project: $PROJECT_DIR"
 
-          echo "Android project found: $PROJECT_DIR"
-
-      # 8. Apply verified Kotlin source fixes before compiling
-      - name: Fix JARVIS Kotlin compile errors
+      - name: Print source diagnostics
         shell: bash
         run: |
-          set -e
-          FILE=$(find source -type f -name 'JarvisApp.kt' | head -n 1)
-          python3 - "$FILE" <<'PY'
-          import pathlib, sys
-          p = pathlib.Path(sys.argv[1])
-          s = p.read_text()
-          if "import androidx.compose.foundation.rememberScrollState" not in s:
-              s = s.replace(
-                  "import androidx.compose.foundation.horizontalScroll",
-                  "import androidx.compose.foundation.horizontalScroll\nimport androidx.compose.foundation.rememberScrollState",
-                  1
-              )
-          start = s.find("    fun send(text: String) {")
-          marker = "\n\n    if (showSettings)"
-          end = s.find(marker, start)
-          if start < 0 or end < 0:
-              raise SystemExit("Could not safely locate send() function for relocation")
-          send_block = s[start:end]
-          s = s[:start] + s[end+2:]
-          scope_line = "    val scope = rememberCoroutineScope()"
-          if scope_line not in s:
-              raise SystemExit("Could not locate coroutine scope declaration")
-          if "    fun send(text: String) {" not in s:
-              s = s.replace(scope_line, scope_line + "\n\n" + send_block, 1)
-          p.write_text(s)
-          print("Added rememberScrollState import and moved send() before its callbacks.")
-          PY
+          set -euo pipefail
+          echo "===== Android manifest ====="
+          sed -n '1,220p' "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
+          echo "===== App Gradle ====="
+          sed -n '1,240p' "$PROJECT_DIR/app/build.gradle.kts"
+          echo "===== Main activity ====="
+          find "$PROJECT_DIR/app/src/main/java" -name 'MainActivity.kt' -print -exec sed -n '1,180p' {} \;
+          echo "===== AI client ====="
+          find "$PROJECT_DIR/app/src/main/java" -name 'JarvisAiClient.kt' -print -exec sed -n '1,260p' {} \;
+          echo "===== UI entry ====="
+          find "$PROJECT_DIR/app/src/main/java" -name 'JarvisApp.kt' -print -exec sed -n '1,180p' {} \;
 
-      # 9. Print exact Kotlin source around compiler errors for diagnosis
-      - name: Diagnose Kotlin compilation errors
+      - name: Build debug APK
         shell: bash
         run: |
-          set -e
-          FILE=$(find source -type f -name 'JarvisApp.kt' | head -n 1)
-          if [ -z "$FILE" ]; then
-            echo "ERROR: JarvisApp.kt not found"
-            find source -type f | head -100
-            exit 1
-          fi
-          echo "SOURCE_FILE=$FILE"
-          echo "===== IMPORTS ====="
-          sed -n '1,55p' "$FILE"
-          echo "===== LINES 70-95 ====="
-          nl -ba "$FILE" | sed -n '70,95p'
-          echo "===== LINES 245-275 ====="
-          nl -ba "$FILE" | sed -n '245,275p'
-          echo "===== SEND REFERENCES ====="
-          grep -n -C 8 -E 'send|fun send|rememberScrollState' "$FILE" || true
-          echo "===== AI AND VOICE IMPLEMENTATION ====="
-          find source/app/src/main/java -type f | grep -E '/(ai|voice)/[^/]+\\.kt
-          echo "===== MANIFEST PERMISSIONS ====="
-          sed -n '1,180p' source/app/src/main/AndroidManifest.xml
-          echo "===== SETTINGS UI REFERENCES ====="
-          grep -n -C 6 -E 'backend|https|API key|cloud|Settings' "$FILE" | head -180
-          echo "===== LINES 90-240 ====="
-          nl -ba "$FILE" | sed -n '90,240p'
-
-      # 10. Build Android APK
-      - name: Build Android APK
-        shell: bash
-        run: |
-          set -e
-
+          set -euo pipefail
           cd "$PROJECT_DIR"
-
           if [ -f gradlew ]; then
             chmod +x gradlew
             ./gradlew :app:assembleDebug --no-daemon
@@ -172,68 +80,16 @@ jobs:
             gradle :app:assembleDebug --no-daemon
           fi
 
-      # 11. Verify APK
       - name: Verify APK
         run: |
           APK="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
-
-          if [ ! -f "$APK" ]; then
-            echo "ERROR: APK was not generated!"
-            exit 1
-          fi
-
-          echo "APK successfully generated!"
+          test -s "$APK" || { echo "APK was not generated"; exit 1; }
           ls -lh "$APK"
 
-      # 12. Upload APK
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: JARVIS-APK
-          path: source/**/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          retention-days: 7
- | while IFS= read -r f; do echo "===== $f ====="; sed -n '1,260p' "$f"; done
-          echo "===== MANIFEST PERMISSIONS ====="
-          sed -n '1,180p' source/app/src/main/AndroidManifest.xml
-          echo "===== SETTINGS UI REFERENCES ====="
-          grep -n -C 6 -E 'backend|https|API key|cloud|Settings' "$FILE" | head -180
-          echo "===== LINES 90-240 ====="
-          nl -ba "$FILE" | sed -n '90,240p'
-
-      # 10. Build Android APK
-      - name: Build Android APK
-        shell: bash
-        run: |
-          set -e
-
-          cd "$PROJECT_DIR"
-
-          if [ -f gradlew ]; then
-            chmod +x gradlew
-            ./gradlew :app:assembleDebug --no-daemon
-          else
-            gradle :app:assembleDebug --no-daemon
-          fi
-
-      # 11. Verify APK
-      - name: Verify APK
-        run: |
-          APK="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
-
-          if [ ! -f "$APK" ]; then
-            echo "ERROR: APK was not generated!"
-            exit 1
-          fi
-
-          echo "APK successfully generated!"
-          ls -lh "$APK"
-
-      # 12. Upload APK
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: JARVIS-APK
-          path: source/**/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 7
+          retention-days: 14
