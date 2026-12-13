@@ -48,6 +48,22 @@
   extracted text is kept, in memory, and only sent to Gemini if the user explicitly
   taps "Summarise screen".
 
+## Camera and vision
+
+- Camera frames are analysed **on device** (ML Kit face detection) and encoded locally.
+- A JPEG is sent to Gemini **only** when the user asks a question about what is visible
+  **and** the `Camera vision` switch is on. That switch is off by default and describes
+  exactly what it allows.
+- Frame size is downscaled to 640px before encoding; frames live in memory in
+  `VisionBus` and are overwritten continuously. Nothing is written to disk.
+- Introducing a person stores one small JPEG in the app's private Room database. Removing
+  the person deletes it. Nothing about faces is uploaded except in a `Who is this?`
+  request the user triggers.
+- The observation log ("what GOJO noticed") is a local table with a 200-row cap, can be
+  switched off, and is deletable from the Vision tab.
+- There is **no** background camera capture. Vision runs only while GOJO is open and
+  visible, so there is no silent watching mode to abuse.
+
 ## Destructive actions
 
 Tap, type, forget-memory and any future send/publish/delete action are gated behind

@@ -5,11 +5,11 @@ It talks (Gemini), it listens (device speech recognition), and it actually *does
 on the phone: opens apps, toggles the torch, sets volume, sets reminders, reads the
 screen you are looking at, and drafts content for you.
 
-Install: **[GOJO-2.0.0-debug.apk](https://github.com/GOJOTN85/Jarvis-/releases/download/gojo-v2.0.0/GOJO-2.0.0-debug.apk)**
-(12.9 MB, `com.gojo.assistant.debug`, installs alongside other builds).
+Install: **[GOJO-2.1.0-debug.apk](https://github.com/GOJOTN85/Jarvis-/releases/download/gojo-v2.1.0/GOJO-2.1.0-debug.apk)**
+(14 MB, `com.gojo.assistant.debug`, installs alongside other builds).
 Every push also produces an artifact: Actions → Build GOJO APK → `GOJO-APK`.
 
-CI status: unit tests (31) + debug APK build are green on `gojo`.
+CI status: unit tests (35) + debug APK build are green on `gojo`.
 
 > Built and compiled in CI. See [FEATURE_STATUS.md](FEATURE_STATUS.md) for exactly what
 > is implemented, what is partial, and what Android simply does not allow. Nothing in
@@ -33,6 +33,15 @@ CI status: unit tests (31) + debug APK build are green on `gojo`.
   — via an AccessibilityService the user enables.
 - Screenshot OCR through MediaProjection + on-device ML Kit.
 - Optional floating bubble and optional "gojo" wake word.
+
+**See and recognise** (Vision tab)
+- Live camera with on-device face counting — front or back.
+- "What do you see?", "Look at me", "Read this", "Is this healthy?" — answered from the
+  actual frame, not from a guess.
+- Introduce people by name; "Who is this?" compares the live frame with your saved
+  photos and says plainly when it does not know.
+- Every frame stays on the phone unless you ask a question with **Camera vision** enabled
+  (off by default); the observation log is local and deletable.
 
 **Remember and create**
 - Local memory (Room) that you control: add, edit, delete, clear.
