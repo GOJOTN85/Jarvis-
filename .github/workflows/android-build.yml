@@ -10,6 +10,9 @@ on:
 permissions:
   contents: read
 
+env:
+  HAS_KEYSTORE: ${{ secrets.GOJO_KEYSTORE_BASE64 != '' }}
+
 concurrency:
   group: gojo-android-${{ github.ref }}
   cancel-in-progress: true
@@ -69,11 +72,11 @@ jobs:
           retention-days: 7
 
       - name: Decode keystore (optional)
-        if: ${{ secrets.GOJO_KEYSTORE_BASE64 != '' }}
+        if: env.HAS_KEYSTORE == 'true'
         run: echo "${{ secrets.GOJO_KEYSTORE_BASE64 }}" | base64 -d > release.keystore
 
       - name: Build signed release (optional)
-        if: ${{ secrets.GOJO_KEYSTORE_BASE64 != '' }}
+        if: env.HAS_KEYSTORE == 'true'
         env:
           GOJO_KEYSTORE_PATH: release.keystore
           GOJO_KEYSTORE_PASSWORD: ${{ secrets.GOJO_KEYSTORE_PASSWORD }}
@@ -82,7 +85,7 @@ jobs:
         run: gradle assembleRelease --no-daemon --stacktrace --console=plain
 
       - name: Upload signed release (optional)
-        if: ${{ secrets.GOJO_KEYSTORE_BASE64 != '' }}
+        if: env.HAS_KEYSTORE == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: GOJO-APK-release
