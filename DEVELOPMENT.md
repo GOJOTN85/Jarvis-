@@ -6,7 +6,7 @@
 | --- | --- |
 | AGP | 8.7.3 |
 | Kotlin | 2.0.21 (Compose compiler plugin bundled) |
-| KSP | 2.0.21-1.0.28 (Room) |
+| kapt | bundled with Kotlin 2.0.21 (Room) |
 | Gradle | 8.9 (CI; no wrapper committed) |
 | compileSdk / targetSdk | 35 |
 | minSdk | 26 |

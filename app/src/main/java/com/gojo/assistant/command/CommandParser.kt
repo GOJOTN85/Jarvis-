@@ -13,11 +13,14 @@ object CommandParser {
     private val wakePrefix = Regex("""^(?:(?:hey|ok|okay|hi)\s+)?(?:gojo|jarvis)\b[,! ]*""")
     private val loudReasons = Regex("""\b(please|kindly|for me|now dada)\b""")
 
+    private val edgePunctuation = Regex("""^[!?.,;:\"'\s]+|[!?.,;:\"'\s]+$""")
+
     fun normalise(raw: String): String =
         raw.trim().lowercase()
             .replace(Regex("""\s+"""), " ")
             .replace(wakePrefix, "")
             .replace(loudReasons, " ")
+            .replace(edgePunctuation, "")
             .replace(Regex("""\s+"""), " ")
             .trim()
 
@@ -153,6 +156,7 @@ object CommandParser {
 
     private fun cleanAppName(raw: String): String =
         raw.replace(Regex("""\b(app|application|please|dada)\b"""), " ")
+            .replace(edgePunctuation, "")
             .replace(Regex("""\s+"""), " ")
             .trim()
 

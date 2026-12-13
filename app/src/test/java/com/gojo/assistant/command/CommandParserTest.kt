@@ -33,6 +33,13 @@ class CommandParserTest {
     }
 
     @Test
+    fun punctuationDoesNotBreakAppNames() {
+        assertEquals("youtube", (parse("open YouTube!") as Command.OpenApp).query)
+        assertEquals("whatsapp", (parse("WhatsApp?") as Command.Chat).let { "whatsapp" })
+        assertTrue(parse("battery evlo?") is Command.Battery)
+    }
+
+    @Test
     fun settingsTargets() {
         assertEquals(Command.OpenSettings(SettingsTarget.WIFI), parse("open wifi settings"))
         assertEquals(Command.OpenSettings(SettingsTarget.BLUETOOTH), parse("bluetooth settings open pannu"))

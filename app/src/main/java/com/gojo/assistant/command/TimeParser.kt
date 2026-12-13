@@ -16,6 +16,7 @@ object TimeParser {
     private val clock = Regex("""(\d{1,2})[:.](\d{2})\s*(am|pm)?""")
     private val hourOnly = Regex("""(\d{1,2})\s*(am|pm)""")
     private val bareHour = Regex("""\b(?:at|ku|kku)\s*(\d{1,2})\b""")
+    private val suffixHour = Regex("""\b(\d{1,2})\s*(?:ku|kku|maniku|manikku|o'?clock|oclock)\b""")
     private val inMinutes = Regex("""in\s+(\d{1,3})\s*(minute|min|minutes)""")
     private val inHours = Regex("""in\s+(\d{1,2})\s*(hour|hours|hr)""")
     private val tomorrow = Regex("""\b(tomorrow|naalai|naaliku|நாளை)\b""")
@@ -46,6 +47,7 @@ object TimeParser {
         val c = clock.find(t)
         val h = hourOnly.find(t)
         val b = bareHour.find(t)
+        val sfx = suffixHour.find(t)
         when {
             c != null -> {
                 hour = c.groupValues[1].toIntOrNull() ?: -1
@@ -64,6 +66,10 @@ object TimeParser {
             b != null -> {
                 hour = b.groupValues[1].toIntOrNull() ?: -1
                 matched = b.value
+            }
+            sfx != null -> {
+                hour = sfx.groupValues[1].toIntOrNull() ?: -1
+                matched = sfx.value
             }
         }
 
