@@ -75,7 +75,7 @@ object DeviceProbe {
 
     /** Reads the real accessibility enable list rather than trusting our own flag. */
     fun accessibilityEnabled(context: Context): Boolean {
-        if (GojoAccessibilityService.isRunning) return true
+        if (GojoAccessibilityService.running) return true
         val enabled = Settings.Secure.getString(
             context.contentResolver,
             Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,

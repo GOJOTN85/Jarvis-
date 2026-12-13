@@ -170,7 +170,7 @@ class GojoViewModel(app: Application) : AndroidViewModel(app) {
                 .dropLast(1)
             val system = systemPrompt()
             val buffer = StringBuilder()
-            container.ai.stream(settings.apiKey(), settings.model, system, history, prompt).collect { event ->
+            container.ai.stream(container.settings.apiKey(), settings.model, system, history, prompt).collect { event ->
                 when (event) {
                     is AiEvent.Delta -> {
                         buffer.append(event.text)
@@ -236,7 +236,7 @@ class GojoViewModel(app: Application) : AndroidViewModel(app) {
             val prompt = contentPrompt(kind, cleanTopic)
             val buffer = StringBuilder()
             container.ai.stream(
-                container.settings.value.apiKey(),
+                container.settings.apiKey(),
                 container.settings.value.model,
                 "You are a concise social media copywriter. Output only the requested content, no preamble.",
                 emptyList(),

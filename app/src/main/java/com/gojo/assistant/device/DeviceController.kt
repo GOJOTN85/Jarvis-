@@ -1,6 +1,5 @@
 package com.gojo.assistant.device
 
-import android.app.AlarmClock
 import android.content.Context
 import android.content.Intent
 import android.hardware.camera2.CameraCharacteristics
@@ -8,6 +7,7 @@ import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
+import android.provider.AlarmClock
 import android.provider.Settings
 import com.gojo.assistant.command.SettingsTarget
 import com.gojo.assistant.core.DeviceProbe
@@ -60,7 +60,7 @@ class DeviceController(private val context: Context) {
             SettingsTarget.BLUETOOTH -> Settings.ACTION_BLUETOOTH_SETTINGS
             SettingsTarget.SOUND -> Settings.ACTION_SOUND_SETTINGS
             SettingsTarget.DISPLAY -> Settings.ACTION_DISPLAY_SETTINGS
-            SettingsTarget.NOTIFICATIONS -> Settings.ACTION_NOTIFICATION_SETTINGS
+            SettingsTarget.NOTIFICATIONS -> Settings.ACTION_APP_NOTIFICATION_SETTINGS
             SettingsTarget.ACCESSIBILITY -> Settings.ACTION_ACCESSIBILITY_SETTINGS
             SettingsTarget.LOCATION -> Settings.ACTION_LOCATION_SOURCE_SETTINGS
             SettingsTarget.DATA_USAGE -> Settings.ACTION_DATA_USAGE_SETTINGS
@@ -72,7 +72,11 @@ class DeviceController(private val context: Context) {
             SettingsTarget.HOME_SETTINGS -> Settings.ACTION_SETTINGS
         }
         val ok = runCatching {
-            context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            val intent = Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (target == SettingsTarget.NOTIFICATIONS) {
+                intent.putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            }
+            context.startActivity(intent)
         }.isSuccess
         return if (ok) "${target.name.lowercase().replace('_', ' ')} settings opened."
         else "Could not open ${target.name.lowercase()} settings on this device."
