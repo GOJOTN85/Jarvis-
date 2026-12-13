@@ -35,7 +35,7 @@ class CommandParserTest {
     @Test
     fun punctuationDoesNotBreakAppNames() {
         assertEquals("youtube", (parse("open YouTube!") as Command.OpenApp).query)
-        assertEquals("whatsapp", (parse("WhatsApp?") as Command.Chat).let { "whatsapp" })
+        assertTrue(parse("WhatsApp?") is Command.Chat)
         assertTrue(parse("battery evlo?") is Command.Battery)
     }
 
