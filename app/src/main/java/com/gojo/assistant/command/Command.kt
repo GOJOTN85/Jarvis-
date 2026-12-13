@@ -43,6 +43,11 @@ sealed interface Command {
     }
     data object Recall : Command { override val label = "Search memory" }
     data class CreateContent(val kind: ContentKind, val topic: String) : Command { override val label = "Draft ${kind.name.lowercase()}" }
+    data object Recents : Command { override val label = "Open recent apps" }
+    data object NotificationShade : Command { override val label = "Open notifications" }
+    data object QuickSettings : Command { override val label = "Open quick settings" }
+    data class VisionAsk(val question: String) : Command { override val label = "Look at what GOJO sees" }
+    data object WhoIsThis : Command { override val label = "Identify who is in view" }
     data object Status : Command { override val label = "Status" }
     data object Help : Command { override val label = "Help" }
     data class Chat(val text: String) : Command { override val label = "Ask GOJO" }

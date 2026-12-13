@@ -51,6 +51,20 @@ object CommandParser {
             return Command.SetAlarm(z.hour, z.minute)
         }
 
+        // ---- vision ----------------------------------------------------------
+        if (Regex("""who('?s| is) (this|that)""").containsMatchIn(t)) return Command.WhoIsThis
+        val visionPhrase = Regex(
+            """what (do|can) you see|look at (this|me)|look around|what am i doing|read what you see|what is this|enna theriyudhu|enna paakura|ennai paaru|idhu enna"""
+        )
+        if (visionPhrase.containsMatchIn(t)) return Command.VisionAsk(raw.trim())
+
+        // ---- system panels ----------------------------------------------------
+        if (has(t, "recent apps", "recents", "recent tasks", "switch app")) return Command.Recents
+        if (has(t, "notification shade", "notification panel", "pull down notifications", "notifications panel")) {
+            return Command.NotificationShade
+        }
+        if (has(t, "quick settings", "control centre", "control center", "toggle panel")) return Command.QuickSettings
+
         // ---- screen reading --------------------------------------------------
         val readScreen = Regex("""(read|describe|summari[sz]e).*(screen|page)|screen la enna|enna irukku|indha screen|what(?:'s| is).*(on )?(the )?screen|screen paaru""")
             .containsMatchIn(t)

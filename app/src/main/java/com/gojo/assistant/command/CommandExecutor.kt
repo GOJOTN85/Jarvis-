@@ -170,6 +170,25 @@ class CommandExecutor(
             }
         }
 
+        Command.Recents -> {
+            requireAccessibility(command) ?: if (GojoAccessibilityService.recents()) ok(command, "Recent apps.")
+            else fail(command, "Could not open recents.")
+        }
+
+        Command.NotificationShade -> {
+            requireAccessibility(command) ?: if (GojoAccessibilityService.notifications()) {
+                ok(command, "Notifications pulled down.")
+            } else fail(command, "This Android version blocks that from here. Swipe down yourself.")
+        }
+
+        Command.QuickSettings -> {
+            requireAccessibility(command) ?: if (GojoAccessibilityService.quickSettings()) {
+                ok(command, "Quick settings open.")
+            } else fail(command, "This Android version blocks that from here. Swipe down with two fingers.")
+        }
+
+        is Command.VisionAsk, Command.WhoIsThis -> fail(command, "That one is answered with the camera.")
+
         Command.Status -> ok(
             command,
             listOf(device.batteryLine(), device.networkLine(), device.deviceLine()).joinToString(" "),

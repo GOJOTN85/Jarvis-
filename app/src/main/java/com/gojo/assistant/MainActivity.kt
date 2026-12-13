@@ -66,9 +66,20 @@ private fun GojoApp(viewModel: GojoViewModel) {
         activity?.intent?.getBooleanExtra(MainActivity.EXTRA_START_VOICE, false) == true
     }
 
+    var hasCamera by remember {
+        mutableStateOf(DeviceProbe.hasPermission(context, Manifest.permission.CAMERA))
+    }
+
     val micLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted -> if (granted) viewModel.startListening() }
+
+    val cameraLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasCamera = granted
+        viewModel.refreshDevice()
+    }
 
     val notificationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -102,7 +113,10 @@ private fun GojoApp(viewModel: GojoViewModel) {
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) viewModel.refreshDevice()
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshDevice()
+                hasCamera = DeviceProbe.hasPermission(context, Manifest.permission.CAMERA)
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -154,5 +168,16 @@ private fun GojoApp(viewModel: GojoViewModel) {
             }
         },
         onClearChat = viewModel::clearChat,
+        hasCamera = hasCamera,
+        onRequestCamera = { cameraLauncher.launch(Manifest.permission.CAMERA) },
+        onAskVision = viewModel::askVision,
+        onWhoIsThis = viewModel::whoIsThis,
+        onIntroduce = viewModel::registerPerson,
+        onDeletePerson = viewModel::deletePerson,
+        onClearObservations = viewModel::clearObservations,
+        onRefreshVision = viewModel::refreshVision,
+        onTestKey = viewModel::testKey,
+        onCloudVision = viewModel::setCloudVision,
+        onRememberObservations = viewModel::setRememberObservations,
     )
 }

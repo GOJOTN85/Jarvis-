@@ -12,6 +12,8 @@ import com.gojo.assistant.command.CommandParser
 import com.gojo.assistant.command.ContentKind
 import com.gojo.assistant.data.ChatMessage
 import com.gojo.assistant.data.ContentDraft
+import com.gojo.assistant.data.Observation
+import com.gojo.assistant.data.Person
 import com.gojo.assistant.data.MemoryItem
 import com.gojo.assistant.data.Reminder
 import com.gojo.assistant.core.DeviceProbe
@@ -25,11 +27,13 @@ import com.gojo.assistant.screen.ScreenTextBus
 import com.gojo.assistant.voice.Speaker
 import com.gojo.assistant.voice.VoiceListener
 import com.gojo.assistant.voice.WakeWordService
+import com.gojo.assistant.vision.VisionBus
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 
 data class UiState(
@@ -53,6 +57,10 @@ data class UiState(
     val wakeOn: Boolean = false,
     val notice: String? = null,
     val settings: Settings = Settings(),
+    val faces: Int = 0,
+    val watching: Boolean = false,
+    val people: List<Person> = emptyList(),
+    val observations: List<Observation> = emptyList(),
 )
 
 class GojoViewModel(app: Application) : AndroidViewModel(app) {
@@ -63,6 +71,7 @@ class GojoViewModel(app: Application) : AndroidViewModel(app) {
 
     private val speaker = Speaker(app)
     private var aiJob: Job? = null
+    private val speechBuffer = StringBuilder()
 
     private val voice = VoiceListener(
         context = app,
@@ -93,6 +102,12 @@ class GojoViewModel(app: Application) : AndroidViewModel(app) {
             container.db.draftDao().all().collect { items -> _state.update { it.copy(drafts = items) } }
         }
         viewModelScope.launch {
+            container.db.personDao().all().collect { items -> _state.update { it.copy(people = items) } }
+        }
+        viewModelScope.launch {
+            container.db.observationDao().recent(40).collect { items -> _state.update { it.copy(observations = items) } }
+        }
+        viewModelScope.launch {
             container.settings.state.collect { settings ->
                 _state.update { it.copy(cloudReady = settings.cloudReady, settings = settings) }
                 speaker.setRate(settings.speechRate)
@@ -112,6 +127,8 @@ class GojoViewModel(app: Application) : AndroidViewModel(app) {
             when (command) {
                 is Command.Chat -> askAi(command.text)
                 is Command.CreateContent -> generateContent(command.kind, command.topic)
+                is Command.VisionAsk -> askVision(command.question)
+                Command.WhoIsThis -> whoIsThis()
                 else -> if (command.needsConfirmation && container.settings.value.confirmSensitive) {
                     _state.update { it.copy(pendingConfirmation = command, statusLine = "Waiting for confirmation") }
                 } else {
@@ -174,16 +191,15 @@ class GojoViewModel(app: Application) : AndroidViewModel(app) {
                 when (event) {
                     is AiEvent.Delta -> {
                         buffer.append(event.text)
+                        feedSpeech(event.text)
                         _state.update { it.copy(partialText = buffer.toString()) }
                     }
                     is AiEvent.Done -> {
                         val text = event.full.ifBlank { buffer.toString() }
                         if (text.isNotBlank()) {
                             container.db.messageDao().insert(ChatMessage(role = "assistant", text = text))
-                            if (container.settings.value.ttsEnabled) {
-                                speaker.speak(text, container.settings.value.language)
-                            }
                         }
+                        flushSpeech()
                         _state.update { it.copy(thinking = false, partialText = "", statusLine = "Ready") }
                     }
                     is AiEvent.Failed -> {
@@ -204,12 +220,26 @@ class GojoViewModel(app: Application) : AndroidViewModel(app) {
             else -> "Reply in whatever language the user used: English, Tamil or Tanglish."
         }
         val memoryLine = if (memories.isBlank()) "" else "\nThings this user asked you to remember: $memories"
+        val seen = container.db.observationDao().recentOnce(5).joinToString("; ") { it.summary }
+        val seenLine = if (seen.isBlank()) "" else "\nRecently you noticed: $seen"
         return """
-            You are GOJO, the user's personal Android assistant. Be warm, brief and concrete.
-            $language
-            Device actions (opening apps, torch, volume, reminders, reading the screen) are executed by the Android app itself, not by you.
-            Never claim you performed an action on the device. If a request needs one, tell the user the exact phrase to say.
-            Device: ${device.model}, ${device.androidVersion}, battery ${device.batteryPercent}%, ${if (device.online) "online" else "offline"}.$memoryLine
+            You are GOJO, the assistant living on this person's phone. You were built for them
+            alone, and you have their context: this device, their reminders, the memories they asked
+            you to keep, and sometimes a camera view of their surroundings.
+
+            Talk like a sharp, warm friend who happens to know everything about phones and the world,
+            not like a support bot.
+            - One or two sentences by default. Go longer only when the question genuinely needs it.
+            - Contractions. No filler, no "As an AI", no bullet lists in ordinary conversation.
+            - Answer the actual question first. Then at most one useful follow-up, only if it earns it.
+            - $language
+            - Tanglish is normal. Never correct their spelling or grammar.
+            - Device actions (opening apps, torch, volume, reminders, tapping, reading the screen) are
+              executed by the Android app, not by you. Never claim you did them. If a request needs one,
+              give them the exact phrase to say and let the app report what happened.
+            - If you are unsure, say so plainly instead of inventing something plausible.
+            - When asked to look at something, describe what is actually in the image.
+            Device: ${device.model}, ${device.androidVersion}, battery ${device.batteryPercent}%, ${if (device.online) "online" else "offline"}.$memoryLine$seenLine
         """.trimIndent()
     }
 
@@ -245,6 +275,7 @@ class GojoViewModel(app: Application) : AndroidViewModel(app) {
                 when (event) {
                     is AiEvent.Delta -> {
                         buffer.append(event.text)
+                        feedSpeech(event.text)
                         _state.update { it.copy(partialText = buffer.toString()) }
                     }
                     is AiEvent.Done -> {
@@ -297,7 +328,10 @@ class GojoViewModel(app: Application) : AndroidViewModel(app) {
 
     fun stopListening() = voice.stop()
 
-    fun stopSpeaking() = speaker.stop()
+    fun stopSpeaking() {
+        speechBuffer.setLength(0)
+        speaker.stop()
+    }
 
     // ------------------------------------------------------------- memory
     fun addMemory(text: String) {
@@ -339,6 +373,8 @@ class GojoViewModel(app: Application) : AndroidViewModel(app) {
     fun setOfflineOnly(on: Boolean) = container.settings.setOfflineOnly(on)
     fun setConfirmSensitive(on: Boolean) = container.settings.setConfirmSensitive(on)
     fun setWakeWord(word: String) = container.settings.setWakeWord(word)
+    fun setCloudVision(on: Boolean) = container.settings.setCloudVision(on)
+    fun setRememberObservations(on: Boolean) = container.settings.setRememberObservations(on)
 
     fun clearNotice() = _state.update { it.copy(notice = null) }
 
@@ -406,6 +442,183 @@ class GojoViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ------------------------------------------------------------- vision
+    private fun notice(message: String) = _state.update { it.copy(notice = message) }
+
+    fun askVision(question: String) {
+        val settings = container.settings.value
+        val frame = VisionBus.frame()
+        when {
+            !settings.hasApiKey -> { notice("Camera answers need a Gemini key — add one in Settings."); return }
+            !settings.cloudVision -> {
+                notice("Camera vision is off. Turn it on in Settings — that switch is what lets a photo leave the phone.")
+                return
+            }
+            frame == null -> { notice("Open the Vision tab so the camera can see something first."); return }
+        }
+        viewModelScope.launch {
+            container.db.messageDao().insert(ChatMessage(role = "user", text = question))
+            _state.update { it.copy(thinking = true, statusLine = "Looking") }
+            val answer = container.ai.vision(
+                container.settings.apiKey(),
+                settings.model,
+                visionSystemPrompt(),
+                question,
+                listOf(frame),
+            )
+            container.db.messageDao().insert(ChatMessage(role = "assistant", text = answer))
+            recordObservation(answer, "vision")
+            _state.update { it.copy(thinking = false, statusLine = "Ready") }
+            if (container.settings.value.ttsEnabled) speaker.speak(answer, container.settings.value.language)
+        }
+    }
+
+    fun whoIsThis() {
+        val settings = container.settings.value
+        val frame = VisionBus.frame()
+        when {
+            !settings.hasApiKey -> { notice("I need a Gemini key to compare faces."); return }
+            !settings.cloudVision -> {
+                notice("Face matching sends a photo to Gemini. Turn on camera vision in Settings first.")
+                return
+            }
+            frame == null -> { notice("Open the Vision tab so I can see a face."); return }
+        }
+        viewModelScope.launch {
+            val people = container.db.personDao().allOnce()
+            val frames = mutableListOf(frame)
+            val labels = StringBuilder()
+            people.take(4).forEachIndexed { index, person ->
+                val decoded = runCatching {
+                    java.util.Base64.getDecoder().decode(person.photoBase64)
+                }.getOrNull()
+                if (decoded != null) {
+                    frames.add(decoded)
+                    labels.append("\nReference ").append(index + 1).append(" = ").append(person.name)
+                }
+            }
+            val prompt = if (labels.isEmpty()) {
+                "The first image is my camera right now. I have not introduced anyone to you yet, " +
+                    "so do not guess a name: describe the person and say you do not know them."
+            } else {
+                "The first image is my camera right now. The other images are people I know, in this order:" +
+                    labels + "\nIs the person in the first image one of them? Name them and say how sure " +
+                    "you are, or say honestly that it is someone new."
+            }
+            container.db.messageDao().insert(ChatMessage(role = "user", text = "Who is this?"))
+            _state.update { it.copy(thinking = true, statusLine = "Looking for a face") }
+            val answer = container.ai.vision(
+                container.settings.apiKey(),
+                settings.model,
+                visionSystemPrompt(),
+                prompt,
+                frames,
+            )
+            container.db.messageDao().insert(ChatMessage(role = "assistant", text = answer))
+            recordObservation(answer, "face")
+            _state.update { it.copy(thinking = false, statusLine = "Ready") }
+            if (container.settings.value.ttsEnabled) speaker.speak(answer, container.settings.value.language)
+        }
+    }
+
+    fun registerPerson(name: String) {
+        val clean = name.trim()
+        if (clean.isBlank()) return
+        val frame = VisionBus.frame()
+        if (frame == null) {
+            notice("Point the camera at them first — open the Vision tab.")
+            return
+        }
+        viewModelScope.launch {
+            container.db.personDao().insert(
+                Person(name = clean, photoBase64 = java.util.Base64.getEncoder().encodeToString(frame))
+            )
+            notice("Saved " + clean + " on this phone.")
+        }
+    }
+
+    fun deletePerson(id: Long) {
+        viewModelScope.launch { container.db.personDao().delete(id) }
+    }
+
+    fun clearObservations() {
+        viewModelScope.launch { container.db.observationDao().clear() }
+    }
+
+    fun deleteObservation(id: Long) {
+        viewModelScope.launch { container.db.observationDao().delete(id) }
+    }
+
+    private suspend fun recordObservation(summary: String, kind: String) {
+        if (!container.settings.value.rememberObservations) return
+        if (summary.isBlank()) return
+        container.db.observationDao().insert(Observation(summary = summary.take(500), kind = kind))
+        container.db.observationDao().prune(200)
+    }
+
+    private suspend fun visionSystemPrompt(): String =
+        systemPrompt() +
+            "\n\nYou are looking through the phone camera. Describe only what is genuinely visible. " +
+            "Never identify a person unless they were introduced by name with reference photos. " +
+            "If the image is blurry or shows nothing useful, say that instead of guessing."
+
+    fun refreshVision() {
+        _state.update { it.copy(faces = VisionBus.faceCount, watching = VisionBus.watching) }
+    }
+
+    // ------------------------------------------------------------- key check
+    fun testKey() {
+        val settings = container.settings.value
+        if (!settings.hasApiKey) {
+            notice("No key saved yet — paste one above and press Save.")
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(thinking = true, statusLine = "Testing key") }
+            val events = container.ai.stream(
+                container.settings.apiKey(),
+                settings.model,
+                "Reply with the single word: ready.",
+                emptyList(),
+                "ping",
+            ).toList()
+            val failed = events.filterIsInstance<AiEvent.Failed>().firstOrNull()
+            val answered = events.filterIsInstance<AiEvent.Done>().firstOrNull()?.full.orEmpty()
+            if (failed == null && answered.isNotBlank()) {
+                _state.update {
+                    it.copy(thinking = false, statusLine = "Key works", notice = "Key works — " + settings.model + " answered.")
+                }
+            } else {
+                _state.update {
+                    it.copy(thinking = false, statusLine = "Key failed", notice = failed?.message ?: "The model returned nothing.")
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------- speech
+    private fun feedSpeech(delta: String) {
+        if (!container.settings.value.ttsEnabled) return
+        speechBuffer.append(delta)
+        val text = speechBuffer.toString()
+        val cut = text.indexOfLast { it == '.' || it == '!' || it == '?' || it == '\n' }
+        if (cut >= 12) {
+            val chunk = text.substring(0, cut + 1).trim()
+            if (chunk.isNotBlank()) speaker.speak(chunk, container.settings.value.language, append = true)
+            speechBuffer.delete(0, cut + 1)
+        } else if (speechBuffer.length > 240) {
+            speaker.speak(speechBuffer.toString().trim(), container.settings.value.language, append = true)
+            speechBuffer.setLength(0)
+        }
+    }
+
+    private fun flushSpeech() {
+        if (speechBuffer.isNotBlank()) {
+            speaker.speak(speechBuffer.toString().trim(), container.settings.value.language, append = true)
+        }
+        speechBuffer.setLength(0)
+    }
+
     fun refreshDevice() {
         val app = getApplication<Application>()
         val snapshot = DeviceProbe.snapshot(app)
@@ -424,6 +637,8 @@ class GojoViewModel(app: Application) : AndroidViewModel(app) {
                 wakeOn = WakeWordService.running,
                 capturing = ScreenTextBus.capturing,
                 lastScreenText = ScreenTextBus.lastText,
+                faces = VisionBus.faceCount,
+                watching = VisionBus.watching,
             )
         }
     }

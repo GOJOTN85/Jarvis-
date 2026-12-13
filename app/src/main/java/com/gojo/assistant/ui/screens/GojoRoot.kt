@@ -7,6 +7,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
@@ -60,9 +61,20 @@ fun GojoRoot(
     onOpenAccessibility: () -> Unit,
     onOpenOverlay: () -> Unit,
     onClearChat: () -> Unit,
+    hasCamera: Boolean,
+    onRequestCamera: () -> Unit,
+    onAskVision: (String) -> Unit,
+    onWhoIsThis: () -> Unit,
+    onIntroduce: (String) -> Unit,
+    onDeletePerson: (Long) -> Unit,
+    onClearObservations: () -> Unit,
+    onRefreshVision: () -> Unit,
+    onTestKey: () -> Unit,
+    onCloudVision: (Boolean) -> Unit,
+    onRememberObservations: (Boolean) -> Unit,
 ) {
     var tab by remember { mutableStateOf(0) }
-    val tabs = listOf("Home", "Memory", "Studio", "Device", "Settings")
+    val tabs = listOf("Home", "Vision", "Memory", "Studio", "Device", "Settings")
 
     Scaffold(
         containerColor = GojoBg,
@@ -76,15 +88,16 @@ fun GojoRoot(
                             Icon(
                                 imageVector = when (index) {
                                     0 -> Icons.Filled.Home
-                                    1 -> Icons.Filled.List
-                                    2 -> Icons.Filled.Star
-                                    3 -> Icons.Filled.Build
+                                    1 -> Icons.Filled.Person
+                                    2 -> Icons.Filled.List
+                                    3 -> Icons.Filled.Star
+                                    4 -> Icons.Filled.Build
                                     else -> Icons.Filled.Settings
                                 },
                                 contentDescription = label,
                             )
                         },
-                        label = { Text(label, fontSize = 10.sp, color = GojoMuted) },
+                        label = { Text(label, fontSize = 9.sp, color = GojoMuted) },
                     )
                 }
             }
@@ -93,9 +106,20 @@ fun GojoRoot(
         Box(Modifier.padding(padding).fillMaxSize()) {
             when (tab) {
                 0 -> HomeScreen(state, onSend, onMic, onStopSpeaking, onQuick, onSummarise)
-                1 -> MemoryScreen(state, onAddMemory, onDeleteMemory, onClearMemory, onCancelReminder)
-                2 -> StudioScreen(state, onGenerate, onDeleteDraft)
-                3 -> DeviceScreen(
+                1 -> VisionScreen(
+                    state = state,
+                    hasCamera = hasCamera,
+                    onRequestCamera = onRequestCamera,
+                    onAsk = onAskVision,
+                    onWhoIsThis = onWhoIsThis,
+                    onIntroduce = onIntroduce,
+                    onDeletePerson = onDeletePerson,
+                    onClearObservations = onClearObservations,
+                    onRefresh = onRefreshVision,
+                )
+                2 -> MemoryScreen(state, onAddMemory, onDeleteMemory, onClearMemory, onCancelReminder)
+                3 -> StudioScreen(state, onGenerate, onDeleteDraft)
+                4 -> DeviceScreen(
                     state = state,
                     onToggleBubble = onToggleBubble,
                     onToggleWake = onToggleWake,
@@ -108,6 +132,9 @@ fun GojoRoot(
                 )
                 else -> SettingsScreen(
                     state = state,
+                    onTestKey = onTestKey,
+                    onCloudVision = onCloudVision,
+                    onRememberObservations = onRememberObservations,
                     onSaveCredentials = onSaveCredentials,
                     onLanguage = onLanguage,
                     onRate = onRate,

@@ -360,6 +360,9 @@ fun DeviceScreen(
 @Composable
 fun SettingsScreen(
     state: UiState,
+    onTestKey: () -> Unit,
+    onCloudVision: (Boolean) -> Unit,
+    onRememberObservations: (Boolean) -> Unit,
     onSaveCredentials: (String, String) -> Unit,
     onLanguage: (String) -> Unit,
     onRate: (Float) -> Unit,
@@ -412,10 +415,38 @@ fun SettingsScreen(
                     key = ""
                     onSaveCredentials("", model)
                 }) { Text("Remove key", color = GojoDanger) }
+                OutlinedButton(onClick = onTestKey) { Text("Test key", color = GojoOk) }
             }
             Spacer(Modifier.height(6.dp))
             Text(
                 "Get a key at ai.google.dev. It is stored in Keystore-backed encrypted preferences, never in code or git. If you ever pasted a key in chat or a repo, rotate it.",
+                color = GojoMuted,
+                fontSize = 10.sp,
+            )
+        }
+
+        GlassCard {
+            SectionLabel("Privacy")
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Camera vision", color = GojoText, fontSize = 14.sp)
+                    Text("Sends a photo to Gemini when you ask about what you see", color = GojoMuted, fontSize = 11.sp)
+                }
+                Switch(checked = state.settings.cloudVision, onCheckedChange = onCloudVision)
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Remember what I notice", color = GojoText, fontSize = 14.sp)
+                    Text("Keeps a local log so GOJO can recall it later", color = GojoMuted, fontSize = 11.sp)
+                }
+                Switch(checked = state.settings.rememberObservations, onCheckedChange = onRememberObservations)
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Everything else — chat, memory, faces, reminders — stays in this phone's app storage. " +
+                    "Faces and the observation log are deletable from the Vision tab.",
                 color = GojoMuted,
                 fontSize = 10.sp,
             )

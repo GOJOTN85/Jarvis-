@@ -141,7 +141,7 @@ class Speaker(private val context: Context) {
         tts?.setSpeechRate(rate)
     }
 
-    fun speak(text: String, languageSetting: String = LANG_AUTO) {
+    fun speak(text: String, languageSetting: String = LANG_AUTO, append: Boolean = false) {
         val clean = text.trim()
         if (clean.isBlank()) return
         val engine = tts
@@ -157,7 +157,8 @@ class Speaker(private val context: Context) {
         }
         val available = engine.isLanguageAvailable(locale)
         if (available >= TextToSpeech.LANG_AVAILABLE) engine.language = locale
-        engine.speak(clean.take(3800), TextToSpeech.QUEUE_FLUSH, null, "gojo-utt")
+        val mode = if (append) TextToSpeech.QUEUE_ADD else TextToSpeech.QUEUE_FLUSH
+        engine.speak(clean.take(3800), mode, null, "gojo-utt-" + System.nanoTime())
     }
 
     fun stop() {

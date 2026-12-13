@@ -22,6 +22,10 @@ data class Settings(
     val wakeWordEnabled: Boolean = false,
     val wakeWord: String = "gojo",
     val hasApiKey: Boolean = false,
+    /** Sending camera frames off-device is a separate, explicit consent. */
+    val cloudVision: Boolean = false,
+    /** Keep a local log of what GOJO saw and heard. */
+    val rememberObservations: Boolean = true,
 ) {
     val cloudReady: Boolean get() = hasApiKey && !offlineOnly
 }
@@ -69,6 +73,8 @@ class GojoSettings(context: Context) {
         wakeWordEnabled = prefs.getBoolean(KEY_WAKE, false),
         wakeWord = prefs.getString(KEY_WAKE_WORD, "gojo") ?: "gojo",
         hasApiKey = !(prefs.getString(KEY_API, "") ?: "").isBlank(),
+        cloudVision = prefs.getBoolean(KEY_CLOUD_VISION, false),
+        rememberObservations = prefs.getBoolean(KEY_OBSERVATIONS, true),
     )
 
     private fun update(mutate: (SharedPreferences.Editor) -> Unit) {
@@ -89,6 +95,8 @@ class GojoSettings(context: Context) {
     fun setConfirmSensitive(on: Boolean) = update { it.putBoolean(KEY_CONFIRM, on) }
     fun setWakeWordEnabled(on: Boolean) = update { it.putBoolean(KEY_WAKE, on) }
     fun setWakeWord(word: String) = update { it.putString(KEY_WAKE_WORD, word.trim().ifBlank { "gojo" }.lowercase()) }
+    fun setCloudVision(on: Boolean) = update { it.putBoolean(KEY_CLOUD_VISION, on) }
+    fun setRememberObservations(on: Boolean) = update { it.putBoolean(KEY_OBSERVATIONS, on) }
 
     private companion object {
         const val KEY_API = "api_key"
@@ -101,5 +109,7 @@ class GojoSettings(context: Context) {
         const val KEY_CONFIRM = "confirm_sensitive"
         const val KEY_WAKE = "wake_enabled"
         const val KEY_WAKE_WORD = "wake_word"
+        const val KEY_CLOUD_VISION = "cloud_vision"
+        const val KEY_OBSERVATIONS = "observations"
     }
 }

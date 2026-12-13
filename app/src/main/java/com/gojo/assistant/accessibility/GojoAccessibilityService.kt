@@ -1,6 +1,7 @@
 package com.gojo.assistant.accessibility
 
 import android.accessibilityservice.AccessibilityService
+import android.os.Build
 import android.os.Bundle
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -111,6 +112,31 @@ class GojoAccessibilityService : AccessibilityService() {
 
     fun back(): Boolean = performGlobalAction(GLOBAL_ACTION_BACK)
 
+    fun recents(): Boolean = performGlobalAction(GLOBAL_ACTION_RECENTS)
+
+    fun notifications(): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS) else false
+
+    fun quickSettings(): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS) else false
+
+    /** Text from every window the service can see, not just the focused one. */
+    fun allWindowsText(): String {
+        val out = StringBuilder()
+        runCatching {
+            windows.forEach { window ->
+                window.root?.let { root ->
+                    walk(root, MAX_NODES) { node ->
+                        if (node.isPassword) return@walk
+                        val line = (node.text ?: node.contentDescription)?.toString()?.trim().orEmpty()
+                        if (line.isNotEmpty() && out.length < MAX_CHARS) out.append(line).append('\n')
+                    }
+                }
+            }
+        }
+        return out.toString().trim()
+    }
+
     fun home(): Boolean = performGlobalAction(GLOBAL_ACTION_HOME)
 
     // ----------------------------------------------------------------- utils
@@ -146,6 +172,10 @@ class GojoAccessibilityService : AccessibilityService() {
         fun type(text: String): Boolean = instance?.typeText(text) ?: false
         fun scroll(forward: Boolean): Boolean = instance?.scroll(forward) ?: false
         fun back(): Boolean = instance?.back() ?: false
+        fun recents(): Boolean = instance?.recents() ?: false
+        fun notifications(): Boolean = instance?.notifications() ?: false
+        fun quickSettings(): Boolean = instance?.quickSettings() ?: false
+        fun allWindows(): String = instance?.allWindowsText().orEmpty()
         fun home(): Boolean = instance?.home() ?: false
         fun items(): List<Pair<String, Boolean>> = instance?.actionableItems() ?: emptyList()
     }

@@ -117,6 +117,64 @@ interface ReminderDao {
     suspend fun delete(id: Long)
 }
 
+/** Someone the user introduced by name, with a locally stored reference photo. */
+@Entity(tableName = "people")
+data class Person(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val photoBase64: String,
+    val note: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+/** What GOJO saw or was told, kept locally so it can recall later. */
+@Entity(tableName = "observations")
+data class Observation(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val summary: String,
+    val kind: String = "vision",
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+@Dao
+interface PersonDao {
+    @Query("SELECT * FROM people ORDER BY id DESC")
+    fun all(): Flow<List<Person>>
+
+    @Query("SELECT * FROM people ORDER BY id DESC")
+    suspend fun allOnce(): List<Person>
+
+    @Insert
+    suspend fun insert(person: Person): Long
+
+    @Query("DELETE FROM people WHERE id = :id")
+    suspend fun delete(id: Long)
+}
+
+@Dao
+interface ObservationDao {
+    @Query("SELECT * FROM observations ORDER BY id DESC LIMIT :limit")
+    fun recent(limit: Int): Flow<List<Observation>>
+
+    @Query("SELECT * FROM observations ORDER BY id DESC LIMIT :limit")
+    suspend fun recentOnce(limit: Int): List<Observation>
+
+    @Query("SELECT * FROM observations WHERE summary LIKE '%' || :q || '%' ORDER BY id DESC LIMIT 20")
+    suspend fun search(q: String): List<Observation>
+
+    @Insert
+    suspend fun insert(observation: Observation): Long
+
+    @Query("DELETE FROM observations WHERE id NOT IN (SELECT id FROM observations ORDER BY id DESC LIMIT :keep)")
+    suspend fun prune(keep: Int)
+
+    @Query("DELETE FROM observations")
+    suspend fun clear()
+
+    @Query("DELETE FROM observations WHERE id = :id")
+    suspend fun delete(id: Long)
+}
+
 @Dao
 interface DraftDao {
     @Query("SELECT * FROM drafts ORDER BY id DESC")
@@ -130,8 +188,11 @@ interface DraftDao {
 }
 
 @Database(
-    entities = [ChatMessage::class, MemoryItem::class, Reminder::class, ContentDraft::class],
-    version = 1,
+    entities = [
+        ChatMessage::class, MemoryItem::class, Reminder::class, ContentDraft::class,
+        Person::class, Observation::class,
+    ],
+    version = 2,
     exportSchema = false,
 )
 abstract class GojoDatabase : RoomDatabase() {
@@ -139,6 +200,8 @@ abstract class GojoDatabase : RoomDatabase() {
     abstract fun memoryDao(): MemoryDao
     abstract fun reminderDao(): ReminderDao
     abstract fun draftDao(): DraftDao
+    abstract fun personDao(): PersonDao
+    abstract fun observationDao(): ObservationDao
 
     companion object {
         fun build(context: Context): GojoDatabase =

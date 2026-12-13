@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -69,6 +70,35 @@ class GeminiProvider(
         }
     }.flowOn(Dispatchers.IO)
 
+    /**
+     * Multimodal one-shot: send JPEG frames plus a question, get text back.
+     * Used by camera vision and screen OCR follow-ups. Never called without the
+     * user's `cloudVision` consent.
+     */
+    suspend fun vision(
+        apiKey: String,
+        model: String,
+        system: String,
+        prompt: String,
+        frames: List<ByteArray>,
+    ): String = withContext(Dispatchers.IO) {
+        if (apiKey.isBlank()) return@withContext "No Gemini API key configured."
+        val encoded = frames.map { java.util.Base64.getEncoder().encodeToString(it) }
+        val request = Request.Builder()
+            .url("$baseUrl/models/${model}:generateContent?key=$apiKey")
+            .post(buildVisionBody(system, prompt, encoded).toRequestBody(JSON))
+            .build()
+        try {
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful) return@withContext errorMessage(body)
+                parseResponseText(body).ifBlank { "I could not read anything useful there." }
+            }
+        } catch (io: IOException) {
+            friendlyError(io)
+        }
+    }
+
     /** Pure helpers kept separate so they can be unit tested on the JVM. */
     companion object {
         private val JSON = "application/json; charset=utf-8".toMediaType()
@@ -99,6 +129,33 @@ class GeminiProvider(
                 .put("generationConfig", JSONObject().put("temperature", 0.7).put("maxOutputTokens", 1024))
                 .toString()
         }
+
+        fun buildVisionBody(system: String, prompt: String, imagesBase64: List<String>): String {
+            val parts = JSONArray()
+            imagesBase64.forEach { encoded ->
+                parts.put(
+                    JSONObject().put(
+                        "inline_data",
+                        JSONObject().put("mime_type", "image/jpeg").put("data", encoded),
+                    )
+                )
+            }
+            parts.put(JSONObject().put("text", prompt))
+            return JSONObject()
+                .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
+                .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", parts)))
+                .put("generationConfig", JSONObject().put("temperature", 0.6).put("maxOutputTokens", 700))
+                .toString()
+        }
+
+        /** Joins every text part of a non-streaming generateContent response. */
+        fun parseResponseText(raw: String): String = runCatching {
+            val candidates = JSONObject(raw).optJSONArray("candidates") ?: return ""
+            val parts = candidates.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts") ?: return ""
+            val out = StringBuilder()
+            for (i in 0 until parts.length()) out.append(parts.optJSONObject(i)?.optString("text").orEmpty())
+            out.toString().trim()
+        }.getOrDefault("")
 
         /** Returns the incremental text carried by one SSE line ("" when it carries none). */
         fun parseSseLine(line: String): String {
