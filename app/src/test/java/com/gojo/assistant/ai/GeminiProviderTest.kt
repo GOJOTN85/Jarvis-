@@ -55,6 +55,51 @@ class GeminiProviderTest {
     }
 
     @Test
+    fun visionBodyCarriesImagesSystemAndPrompt() {
+        val body = GeminiProvider.buildVisionBody("you are gojo", "what do you see?", listOf("QUJD", "REVG"))
+        assertTrue(body.contains("inline_data"))
+        assertTrue(body.contains("\"mime_type\":\"image/jpeg\""))
+        assertTrue(body.contains("QUJD"))
+        assertTrue(body.contains("REVG"))
+        assertTrue(body.contains("you are gojo"))
+        assertTrue(body.contains("what do you see?"))
+        // the question must come after the images so reference order is unambiguous
+        assertTrue(body.indexOf("QUJD") < body.indexOf("what do you see?"))
+    }
+
+    @Test
+    fun visionResponseTextJoinsEveryPart() {
+        val raw = """{"candidates":[{"content":{"parts":[{"text":"A red cup"},{"text":" on a desk."}]}}]}"""
+        assertEquals("A red cup on a desk.", GeminiProvider.parseResponseText(raw))
+        assertEquals("", GeminiProvider.parseResponseText("{\"error\":{\"message\":\"nope\"}}"))
+    }
+
+    @Test
+    fun visionRequestIsActuallySentToGenerateContent() = runTest {
+        server.enqueue(
+            MockResponse().setResponseCode(200)
+                .setBody("""{"candidates":[{"content":{"parts":[{"text":"a keyboard"}]}}]}""")
+        )
+        val provider = GeminiProvider(
+            client = OkHttpClient(),
+            baseUrl = server.url("/v1beta").toString().trimEnd('/'),
+        )
+        val answer = provider.vision("key", "gemini-2.0-flash", "sys", "what is this?", listOf(byteArrayOf(1, 2, 3)))
+        assertEquals("a keyboard", answer)
+        val recorded = server.takeRequest()
+        assertTrue(recorded.path!!.contains(":generateContent"))
+        assertTrue(recorded.body.readUtf8().contains("inline_data"))
+    }
+
+    @Test
+    fun visionWithoutKeyDoesNotHitTheNetwork() = runTest {
+        val provider = GeminiProvider(client = OkHttpClient(), baseUrl = server.url("/v1beta").toString().trimEnd('/'))
+        val answer = provider.vision("", "m", "sys", "hi", listOf(byteArrayOf(1)))
+        assertTrue(answer.contains("No Gemini API key"))
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
     fun streamsDeltasAndCompletes() = runTest {
         val sse = """
             data: {"candidates":[{"content":{"parts":[{"text":"Hello"}]}}]}
