@@ -5,7 +5,11 @@ It talks (Gemini), it listens (device speech recognition), and it actually *does
 on the phone: opens apps, toggles the torch, sets volume, sets reminders, reads the
 screen you are looking at, and drafts content for you.
 
-APK: **Actions → Build GOJO APK → artifact `GOJO-APK`**.
+Install: **[GOJO-2.0.0-debug.apk](https://github.com/GOJOTN85/Jarvis-/releases/download/gojo-v2.0.0/GOJO-2.0.0-debug.apk)**
+(12.9 MB, `com.gojo.assistant.debug`, installs alongside other builds).
+Every push also produces an artifact: Actions → Build GOJO APK → `GOJO-APK`.
+
+CI status: unit tests (31) + debug APK build are green on `gojo`.
 
 > Built and compiled in CI. See [FEATURE_STATUS.md](FEATURE_STATUS.md) for exactly what
 > is implemented, what is partial, and what Android simply does not allow. Nothing in

@@ -57,6 +57,15 @@ are the ones most likely to need a device-specific fix.
 - Background microphone without a visible foreground-service notification.
 - Executing AI-generated code or shell commands — deliberately absent.
 
+## Verified by CI (commit-level truth)
+
+| Check | Result |
+| --- | --- |
+| `gradle testDebugUnitTest` | ✅ 31 tests pass |
+| `gradle assembleDebug` | ✅ APK built, uploaded as `GOJO-APK` |
+| APK size | 12.9 MB debug (was 55 MB before swapping bundled ML Kit OCR for the Play Services variant — that alone removed 41 MB of native libraries) |
+| Release APK | `gojo-v2.0.0` release asset, downloadable |
+
 ## Test coverage
 
 | Suite | Status |
