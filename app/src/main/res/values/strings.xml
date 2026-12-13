@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">GOJO</string>
+    <string name="accessibility_service_label">GOJO screen access</string>
+    <string name="accessibility_service_description">Lets GOJO read the visible screen and tap, scroll or type for you when you ask. It is off until you enable it here, it never runs in the background on its own, and it never reads password fields.</string>
+    <string name="channel_assistant">GOJO assistant</string>
+    <string name="channel_reminders">Reminders</string>
+</resources>
